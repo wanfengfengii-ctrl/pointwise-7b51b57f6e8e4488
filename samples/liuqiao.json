@@ -1,0 +1,16 @@
+{
+  "soundcheck": {
+    "session_id": "liuqiao-briefing",
+    "configuration_key": "morning-soundcheck",
+    "seats": [{"seat_id": "desk", "people": ["A", "B"]}, {"seat_id": "reader", "people": ["C"]}],
+    "listeners": ["A", "B", "C"],
+    "microphones": [
+      {"microphone_id": "ia", "owner": "A", "use": "interruption"},
+      {"microphone_id": "ib", "owner": "B", "use": "interruption"},
+      {"microphone_id": "lc", "owner": "C", "use": "explanation"}
+    ],
+    "samples": {"ia": [0, -6], "ib": [0, 2], "lc": [8, 12]}
+  },
+  "recording_key": "morning-brief",
+  "beats": [{"ia": 6, "ib": "silence", "lc": 8}, {"ia": 0, "ib": "silence", "lc": 8}, {"ia": 8, "ib": "silence", "lc": 8}]
+}
