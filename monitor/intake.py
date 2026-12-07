@@ -3,6 +3,7 @@ import sqlite3
 
 from monitor.receipts import ReceiptStore
 from production.package_format import PackageEnvelope, decode_envelope
+from relay.protocol import MONITOR_KINDS
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,7 @@ class ReceiveResult:
 
 def validate_envelope(package: dict) -> PackageEnvelope:
     envelope = decode_envelope(package)
-    if envelope.kind != 'monitor':
+    if envelope.kind not in MONITOR_KINDS:
         raise ValueError('receive requires a monitor package')
     return envelope
 

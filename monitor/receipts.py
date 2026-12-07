@@ -49,6 +49,10 @@ class ReceiptStore:
                 original = decode_envelope(json.loads(first[0]))
                 if original.recording_signature != envelope.recording_signature:
                     return 'conflict', None
+                if original.relay_family != envelope.relay_family:
+                    return 'conflict', None
+                if original.relay_family and original.relay_id != envelope.relay_id:
+                    return 'conflict', None
             cursor = self.db.execute('''
                 INSERT INTO receipts (package_id, session_id, take_id, start_beat, end_beat, payload)
                 VALUES (?, ?, ?, ?, ?, ?)

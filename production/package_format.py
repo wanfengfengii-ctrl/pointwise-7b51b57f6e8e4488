@@ -17,10 +17,19 @@ class PackageEnvelope:
     end_beat: int
     listeners: tuple[str, ...]
     body: dict
+    relay_id: str | None = None
+    microphone_id: str | None = None
+    old_owner: str | None = None
+    new_owner: str | None = None
+    candidate_beats: tuple[int, ...] | None = None
 
     @property
     def recording_signature(self) -> tuple:
         return self.session_id, self.recording_id, self.take_id, self.configuration_id, self.first_beat, self.listeners
+
+    @property
+    def relay_family(self) -> bool:
+        return self.kind == 'relay_monitor'
 
 
 def canonical_package_bytes(package: PackageEnvelope | dict) -> bytes:
@@ -29,7 +38,11 @@ def canonical_package_bytes(package: PackageEnvelope | dict) -> bytes:
 
 
 def encode_envelope(envelope: PackageEnvelope) -> dict:
-    return json.loads(canonical_package_bytes(envelope))
+    data = json.loads(canonical_package_bytes(envelope))
+    if envelope.kind != 'relay_monitor':
+        for field in ('relay_id', 'microphone_id', 'old_owner', 'new_owner', 'candidate_beats'):
+            data.pop(field, None)
+    return data
 
 
 def _identifier(value: object) -> bool:
@@ -37,9 +50,15 @@ def _identifier(value: object) -> bool:
 
 
 def decode_envelope(data: object) -> PackageEnvelope:
-    if not isinstance(data, dict) or data.keys() != PackageEnvelope.__dataclass_fields__.keys():
+    all_fields = set(PackageEnvelope.__dataclass_fields__)
+    optional = {field for field in all_fields
+                if PackageEnvelope.__dataclass_fields__[field].default is None}
+    base_fields = all_fields - optional
+    if not isinstance(data, dict) or not base_fields.issubset(data.keys()) \
+            or not set(data.keys()).issubset(all_fields):
         raise ValueError('invalid package fields')
-    if type(data['version']) is not int or data['version'] != 1 or data['kind'] not in ('monitor', 'program'):
+    data = {field: data.get(field) for field in all_fields}
+    if type(data['version']) is not int or data['version'] != 1 or data['kind'] not in ('monitor', 'program', 'relay_monitor'):
         raise ValueError('unsupported package version or kind')
     identifiers = ('package_id', 'session_id', 'recording_id', 'take_id', 'configuration_id', 'segment_id')
     if not all(_identifier(data[field]) for field in identifiers):
@@ -52,5 +71,17 @@ def decode_envelope(data: object) -> PackageEnvelope:
         raise ValueError('invalid package listener roster')
     if len(listeners) != len(set(listeners)) or not isinstance(data['body'], dict):
         raise ValueError('invalid package roster or body')
+    relay_fields = ('relay_id', 'microphone_id', 'old_owner', 'new_owner')
+    relay_values = tuple(data[field] for field in relay_fields)
+    candidate_beats = data['candidate_beats']
+    if data['kind'] == 'relay_monitor':
+        if not all(_identifier(value) for value in relay_values):
+            raise ValueError('relay monitor package needs its relay order identity')
+        if (not isinstance(candidate_beats, list) or len(candidate_beats) != 2
+                or any(type(beat) is not int or beat < 1 for beat in candidate_beats)):
+            raise ValueError('relay monitor package needs two candidate beats')
+        candidate_beats = tuple(candidate_beats)
+    elif any(value is not None for value in relay_values) or candidate_beats is not None:
+        raise ValueError('relay fields are reserved for relay monitor packages')
     canonical_package_bytes(data)
-    return PackageEnvelope(**(data | {'listeners': tuple(listeners)}))
+    return PackageEnvelope(**(data | {'listeners': tuple(listeners), 'candidate_beats': candidate_beats}))

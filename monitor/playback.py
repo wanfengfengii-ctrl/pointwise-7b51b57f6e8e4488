@@ -6,6 +6,7 @@ from monitor.listeners import ListenerSelection, resolve_listener
 from monitor.receipts import ReceiptStore
 from production.program import mix_sample
 from record.timeline import BeatRange
+from relay.monitor_store import MonitorRelayBook
 from session.microphones import MicrophoneUse
 from session.roster import require_name
 
@@ -26,6 +27,7 @@ class PlaybackSegment:
     beats: tuple[int, ...] | None = None
     samples: tuple[int, ...] | None = None
     sources: tuple[PlaybackSource, ...] | None = None
+    decision: dict | None = None
 
 
 def _personal_sample(covered: CoveredBeat, selection: ListenerSelection) -> int:
@@ -52,6 +54,15 @@ def listen_window(db: sqlite3.Connection, *, session_id: str, take_id: str, list
     require_name(take_id, 'take_id')
     window = BeatRange(start_beat, end_beat)
     receipts = ReceiptStore(db).read_for_take(session_id, take_id)
+    relay_order = MonitorRelayBook(db).get_for_take(take_id)
+    if relay_order is not None or (receipts and receipts[0].envelope.relay_family):
+        from relay.playback import listen_relay_window
+        from relay.protocol import RelayPending
+        result = listen_relay_window(db, session_id=session_id, take_id=take_id, listener=listener,
+                                     start_beat=start_beat, end_beat=end_beat)
+        if result.waiting:
+            raise RelayPending({'status': 'waiting'})
+        return result.segment
     selection = resolve_listener(receipts, listener)
     if selection is None:
         return PlaybackSegment('waiting')
